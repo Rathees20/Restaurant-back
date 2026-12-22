@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  kitchen
+  cashier
+  admin
+}
+
+enum OrderStatus {
+  new
+  accepted
+  preparing
+  ready
+  served
+  rejected
+  cancelled
+}
+
+enum TableStatus {
+  free
+  occupied
+}
+
+enum PaymentMethod {
+  cash
+  upi
+  card
+}
+
+model Category {
+  id        Int        @id @default(autoincrement())
+  name      String
+  sortOrder Int        @default(0) @map("sort_order")
+  items     MenuItem[]
+
+  @@map("categories")
+}
+
+model MenuItem {
+  id          Int         @id @default(autoincrement())
+  categoryId  Int         @map("category_id")
+  category    Category    @relation(fields: [categoryId], references: [id])
+  name        String
+  description String?
+  price       Decimal     @db.Decimal(10, 2)
+  isVeg       Boolean     @default(true) @map("is_veg")
+  imageUrl    String?     @map("image_url")
+  available   Boolean     @default(true)
+  deletedAt   DateTime?   @map("deleted_at")
+  orderItems  OrderItem[]
+
+  @@map("menu_items")
+}
+
+model RestaurantTable {
+  id          Int         @id @default(autoincrement())
+  tableNumber Int         @unique @map("table_number")
+  active      Boolean     @default(true)
+  status      TableStatus @default(free)
+  orders      Order[]
+
+  @@map("restaurant_tables")
+}
+
+model User {
+  id             Int              @id @default(autoincrement())
+  name           String
+  email          String           @unique
+  passwordHash   String?          @map("password_hash")
+  legacyPassword String?          @map("password")
+  createdAt      DateTime?        @default(now()) @map("created_at")
+  role           UserRole         @default(kitchen)
+  active         Boolean          @default(true)
+  statusLogs     OrderStatusLog[]
+  bills          Bill[]
+
+  @@map("users")
+}
+
+model Order {
+  id          Int              @id @default(autoincrement())
+  orderNumber Int              @map("order_number")
+  tableId     Int              @map("table_id")
+  table       RestaurantTable  @relation(fields: [tableId], references: [id])
+  status      OrderStatus      @default(new)
+  note        String?
+  billed      Boolean          @default(false)
+  billId      Int?             @map("bill_id")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  items       OrderItem[]
+  statusLogs  OrderStatusLog[]
+
+  @@index([status])
+  @@index([tableId, billed])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         Int      @id @default(autoincrement())
+  orderId    Int      @map("order_id")
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId Int      @map("menu_item_id")
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  itemName   String   @map("item_name")
+  unitPrice  Decimal  @map("unit_price") @db.Decimal(10, 2)
+  quantity   Int
+
+  @@map("order_items")
+}
+
+model OrderStatusLog {
+  id        Int         @id @default(autoincrement())
+  orderId   Int         @map("order_id")
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    OrderStatus
+  changedBy Int?        @map("changed_by")
+  user      User?       @relation(fields: [changedBy], references: [id])
+  changedAt DateTime    @default(now()) @map("changed_at")
+  reason    String?
+
+  @@map("order_status_log")
+}
+
+model Bill {
+  id            Int           @id @default(autoincrement())
+  billNumber    String        @unique @map("bill_number")
+  tableId       Int           @map("table_id")
+  subtotal      Decimal       @db.Decimal(10, 2)
+  discount      Decimal       @db.Decimal(10, 2)
+  tax           Decimal       @db.Decimal(10, 2)
+  roundOff      Decimal       @default(0) @map("round_off") @db.Decimal(10, 2)
+  total         Decimal       @db.Decimal(10, 2)
+  paymentMethod PaymentMethod @map("payment_method")
+  paidAt        DateTime      @default(now()) @map("paid_at")
+  cashierId     Int           @map("cashier_id")
+  cashier       User          @relation(fields: [cashierId], references: [id])
+
+  @@index([paidAt])
+  @@map("bills")
+}
+
+model Setting {
+  key   String @id
+  value String
+
+  @@map("settings")
+}
